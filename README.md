@@ -1,6 +1,6 @@
 # Pickleball Playability API
 
-A Flask REST API that scores how playable outdoor pickleball conditions are, from 1 to 10, using live weather data. The service runs in Docker on AWS ECS Fargate, and GitHub Actions redeploys it automatically on every push to `main`.
+A Flask REST API that scores how playable outdoor pickleball conditions are, from 1 to 10, using live weather data. The service runs in Docker on AWS ECS Fargate, and GitHub Actions tests and redeploys it automatically on pushes to `main`.
 
 ![Python](https://img.shields.io/badge/Python-3.12-blue) ![Flask](https://img.shields.io/badge/Flask-3.1-lightgrey) ![Docker](https://img.shields.io/badge/Docker-container-2496ED) ![AWS](https://img.shields.io/badge/AWS-ECS%20Fargate-FF9900)
 
@@ -76,6 +76,15 @@ docker run -p 5000:5000 pickleball-advisor
 
 The container serves the app with Gunicorn on port 5000.
 
+## Tests
+
+```bash
+pip install -r requirements.txt -r requirements-dev.txt
+pytest
+```
+
+The tests cover the scoring formula, input validation, and weather API failures. Weather responses are faked, so no network is needed.
+
 ## Deployment (AWS)
 
 ```
@@ -84,12 +93,13 @@ git push (main) ──► GitHub Actions ──► build Docker image ──► 
                          CloudWatch Logs ◄── ECS Fargate service ◄─┘  (new task definition revision)
 ```
 
-On every push to `main`, the workflow in `.github/workflows/deploy.yml` does the following:
+On every push to `main` that changes more than docs, the workflow in `.github/workflows/deploy.yml` does the following:
 
-1. Authenticates to AWS using repository secrets (`AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`).
-2. Builds the Docker image and pushes it to Amazon ECR, tagged with the commit SHA.
-3. Renders `task-definition.json` with the new image.
-4. Deploys it to the `pickleball-service` service on the `pickleball-cluster` ECS cluster and waits for the service to stabilize.
+1. Runs the pytest suite and stops if any test fails.
+2. Authenticates to AWS using repository secrets (`AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`).
+3. Builds the Docker image and pushes it to Amazon ECR, tagged with the commit SHA.
+4. Renders `task-definition.json` with the new image.
+5. Deploys it to the `pickleball-service` service on the `pickleball-cluster` ECS cluster and waits for the service to stabilize.
 
 **Task configuration** (`task-definition.json`):
 - Fargate launch type, `awsvpc` networking, 0.25 vCPU, 512 MB memory
@@ -102,10 +112,12 @@ On every push to `main`, the workflow in `.github/workflows/deploy.yml` does the
 .
 ├── app/
 │   └── main.py              # Flask app: routes and scoring logic
+├── tests/                   # pytest suite for scoring and endpoints
 ├── .github/workflows/
-│   └── deploy.yml           # CI/CD pipeline to ECR + ECS
+│   └── deploy.yml           # Tests, then deploys to ECR + ECS
 ├── Dockerfile               # Python 3.12-slim image served by Gunicorn
 ├── requirements.txt         # flask, requests, gunicorn
+├── requirements-dev.txt     # pytest
 └── task-definition.json     # ECS Fargate task definition
 ```
 

@@ -4,6 +4,10 @@ on:
   push:
     branches:
       - main
+    # Changes to docs and repo settings don't need a redeploy
+    paths-ignore:
+      - "**.md"
+      - ".gitignore"
 
 env:
   AWS_REGION: us-east-1
@@ -14,8 +18,28 @@ env:
   CONTAINER_NAME: pickleball-advisor
 
 jobs:
+  test:
+    name: Test
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v6
+
+      - name: Set up Python
+        uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+
+      - name: Install dependencies
+        run: pip install -r requirements.txt -r requirements-dev.txt
+
+      - name: Run tests
+        run: pytest
+
   deploy:
     name: Deploy
+    needs: test
     runs-on: ubuntu-latest
     environment: production
 
